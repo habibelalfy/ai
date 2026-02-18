@@ -1,0 +1,16 @@
+#
+# Flink SQL Jobs Requirements
+#
+
+# PyFlink dependencies
+pyflink==1.18.0
+
+# Kafka client
+confluent-kafka==2.3.0
+
+# Sentence transformers for embeddings
+sentence-transformers==2.3.1
+
+# Utility libraries
+numpy==1.26.4
+typing_extensions==4.9.0

@@ -1,0 +1,22 @@
+#
+# Dashboard Backend Requirements
+#
+
+# Core dependencies
+python>=3.11
+fastapi>=0.110.0
+uvicorn>=0.24.0
+
+# Database drivers
+asyncpg>=0.28.0
+sqlalchemy>=2.0.0
+neo4j>=5.0.0
+pymilvus>=2.3.0
+
+# Kafka
+confluent-kafka>=2.3.0
+confluent-kafka[asyncio]>=2.3.0
+
+# Utilities
+pydantic>=2.0.0
+pydantic-settings>=2.0.0
