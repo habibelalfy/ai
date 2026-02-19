@@ -1,0 +1,723 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2868
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\froman\fcharset0 Times-Roman;\f1\froman\fcharset0 Times-Bold;\f2\froman\fcharset0 Times-Italic;
+\f3\fnil\fcharset0 HelveticaNeue;}
+{\colortbl;\red255\green255\blue255;\red0\green0\blue0;\red109\green109\blue109;\red0\green0\blue0;
+\red16\green19\blue24;}
+{\*\expandedcolortbl;;\cssrgb\c0\c0\c0;\cssrgb\c50196\c50196\c50196;\cssrgb\c0\c0\c0\c84706;
+\cssrgb\c7843\c9412\c12157;}
+\paperw11900\paperh16840\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\deftab720
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\fs24 \cf0 \expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Perfect. Here are the precise prompts \'97 one per component, designed specifically for Qwen2.5-Coder's strengths: explicit context in every prompt, exact technology versions, clear output format instructions, and no ambiguity.\
+\pard\pardeftab720\partightenfactor0
+\cf3 \strokec3 \
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f1\b\fs36 \cf0 \strokec2 Master Context Block\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f2\i\b0\fs24 \cf0 Include this at the top of EVERY prompt below. It is the shared context Qwen needs to stay consistent across all components.
+\f0\i0 \
+\pard\pardeftab720\partightenfactor0
+\cf3 \strokec3 \
+\pard\pardeftab720\qc\partightenfactor0
+
+\f3\fs22 \cf4 \strokec4 \
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf5 \strokec5 You are an expert software engineer. You will help me build a SQL Telemetry AI Platform step by step. Each prompt I send you will focus on one component. Always refer to this master context for consistency.\
+\
+=== PLATFORM CONTEXT ===\
+\
+GOAL:\
+Real-time SQL Server anomaly detection and AI enrichment platform.\
+Ingest 1M logs/hour (MVP), detect SQL anomalies, enrich with Claude AI, store results, display on dashboard.\
+\
+DATA FLOW:\
+Elastic Agent \uc0\u8594  Kafka \u8594  [Elastic Stack (parallel)] + [Flink \u8594  Redis \u8594  AI Agent \u8594  Neo4j + Milvus + PostgreSQL \u8594  Dashboard]\
+\
+LOG SCHEMA:\
+All logs use Elastic Common Schema (ECS). Key routing field: event.dataset\
+- SQL logs:   event.dataset = mssql.*     (200K/hr at MVP)\
+- Infra logs: event.dataset = system.*    (not in scope for MVP)\
+- App logs:   event.dataset = apm.*       (not in scope for MVP)\
+\
+KAFKA TOPICS:\
+- logs-sql-raw              (input: Elastic Agent \uc0\u8594  Flink)\
+- sql-anomalies             (Flink output \uc0\u8594  Redis dedup layer)\
+- sql-anomalies-enriched    (AI Agent output \uc0\u8594  Dashboard)\
+\
+FLINK - 7 SQL DETECTORS:\
+1. Query Performance    \uc0\u8594  event.dataset = mssql.query\
+2. Wait Statistics      \uc0\u8594  event.dataset = mssql.wait_stats\
+3. Extended Events      \uc0\u8594  event.dataset = mssql.xe_events\
+4. Blocking Chain       \uc0\u8594  event.dataset = mssql.blocking\
+5. Deadlock Detection   \uc0\u8594  event.dataset = mssql.deadlock\
+6. Missing Index        \uc0\u8594  event.dataset = mssql.missing_index\
+7. Performance Counters \uc0\u8594  event.dataset = mssql.perfcounters\
+\
+FLINK ENRICHMENT (runs after each detector):\
+- Fingerprint: SHA-256 hash of (event_type + query_hash + database_name)\
+- Severity: rule-based scoring \uc0\u8594  critical / high / medium / low\
+- Embedding: sentence-transformers all-MiniLM-L6-v2, 384 dimensions, runs inside Flink Python operator\
+\
+REDIS DEDUP LAYER:\
+- Check fingerprint before AI call\
+- HIT  \uc0\u8594  stamp cached enrichment, publish to sql-anomalies-enriched, skip AI call\
+- MISS \uc0\u8594  forward to AI Agent pool\
+- TTL: critical=900s, high=1800s, medium=3600s, low=14400s\
+\
+AI AGENT:\
+- Language: Python, async (asyncio)\
+- Workers: 3 (MVP)\
+- Per novel anomaly: parallel fetch from Neo4j + Milvus + PostgreSQL \uc0\u8594  Claude API call \u8594  cache in Redis \u8594  async write to all 3 stores \u8594  publish to sql-anomalies-enriched\
+- Claude model: claude-sonnet-4-6\
+- Existing PostgreSQL models: SQLEventRecord, RecommendationRecord, TicketRecord (SQLAlchemy ORM)\
+\
+STORAGE:\
+- Neo4j:      causal chains, blocking relationships, query graphs\
+- Milvus:     384-dim vector embeddings, collection = sql_anomaly_embeddings, index = HNSW\
+- PostgreSQL: events, recommendations, UI state (SQLAlchemy models already defined)\
+\
+DASHBOARD:\
+- Backend:  FastAPI (Python), REST + WebSocket\
+- Frontend: React + TypeScript, Recharts for charts, D3.js for graph visualization\
+- Real-time: WebSocket pushes enriched anomalies to browser as they arrive\
+- Views: (1) Live anomaly feed, (2) Event detail with AI recommendation, (3) Statistics panel\
+\
+KUBERNETES:\
+- All services run in Kubernetes\
+- StorageClass: csi-rawfile-default\
+- Namespace: sql-ai-platform\
+- Each component = 1 Deployment + 1 Service (ClusterIP) + PVC where needed\
+\
+DOCKER COMPOSE:\
+- Used for local development only\
+- Must mirror the Kubernetes service names exactly so code works in both environments\
+\
+TECHNOLOGY VERSIONS:\
+- Python 3.11\
+- Apache Flink 1.18 (PyFlink)\
+- Kafka: confluent-kafka-python 2.3.0\
+- Redis: redis-py 5.0\
+- Neo4j: neo4j Python driver 5.x\
+- Milvus: pymilvus 2.3\
+- PostgreSQL: SQLAlchemy 2.0, asyncpg\
+- FastAPI 0.110\
+- React 18, TypeScript 5\
+- sentence-transformers 2.x\
+- anthropic SDK 0.25+\
+\
+OUTPUT RULES (follow strictly):\
+- Output complete, runnable code \'97 no placeholders, no "TODO" comments\
+- Every file must include all imports\
+- Use environment variables for all credentials (provide a .env.example)\
+- Add docstrings to all classes and key functions\
+- Follow this file naming and folder structure:\
+\
+sql-ai-platform/\
+\uc0\u9500 \u9472 \u9472  flink/\
+\uc0\u9474    \u9500 \u9472 \u9472  detectors/\
+\uc0\u9474    \u9500 \u9472 \u9472  enrichment/\
+\uc0\u9474    \u9492 \u9472 \u9472  jobs/\
+\uc0\u9500 \u9472 \u9472  agent/\
+\uc0\u9474    \u9500 \u9472 \u9472  repositories/\
+\uc0\u9474    \u9500 \u9472 \u9472  services/\
+\uc0\u9474    \u9492 \u9472 \u9472  main.py\
+\uc0\u9500 \u9472 \u9472  dashboard/\
+\uc0\u9474    \u9500 \u9472 \u9472  backend/\
+\uc0\u9474    \u9492 \u9472 \u9472  frontend/\
+\uc0\u9500 \u9472 \u9472  k8s/\
+\uc0\u9474    \u9500 \u9472 \u9472  kafka/\
+\uc0\u9474    \u9500 \u9472 \u9472  flink/\
+\uc0\u9474    \u9500 \u9472 \u9472  agent/\
+\uc0\u9474    \u9500 \u9472 \u9472  dashboard/\
+\uc0\u9474    \u9492 \u9472 \u9472  storage/\
+\uc0\u9500 \u9472 \u9472  docker-compose.yml\
+\uc0\u9492 \u9472 \u9472  .env.example\
+\pard\pardeftab720\partightenfactor0
+\cf3 \strokec3 \
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f1\b\fs36 \cf0 \strokec2 Prompt 1 \'97 Project Scaffold & Docker Compose\
+\pard\pardeftab720\qc\partightenfactor0
+
+\f3\b0\fs22 \cf4 \strokec4 \
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf5 \strokec5 [MASTER CONTEXT ABOVE]\
+\
+=== TASK: PROJECT SCAFFOLD & DOCKER COMPOSE ===\
+\
+Generate the following:\
+\
+1. The complete folder and file structure for sql-ai-platform/ as defined in the master context. Create empty __init__.py files and placeholder files with just a module docstring so the structure is immediately importable.\
+\
+2. A complete docker-compose.yml that runs ALL of these services for local development:\
+   - zookeeper (confluentinc/cp-zookeeper:7.5.0)\
+   - kafka (confluentinc/cp-kafka:7.5.0)\
+   - kafka-ui (provectuslabs/kafka-ui) for topic inspection\
+   - redis (redis:7.2-alpine)\
+   - neo4j (neo4j:5.15-community) with APOC plugin enabled\
+   - milvus (milvusdb/milvus:v2.3.4) with etcd and minio dependencies\
+   - postgresql (postgres:16-alpine)\
+   - flink-jobmanager (flink:1.18-scala_2.12)\
+   - flink-taskmanager (flink:1.18-scala_2.12)\
+   - agent (build: ./agent)\
+   - dashboard-api (build: ./dashboard/backend)\
+   - dashboard-ui (build: ./dashboard/frontend)\
+\
+3. A complete .env.example with every environment variable used across all components. Group them by component with comments.\
+\
+4. A requirements.txt for the agent service.\
+5. A requirements.txt for the dashboard backend.\
+6. A package.json for the dashboard frontend with all dependencies.\
+\
+IMPORTANT:\
+- Service names in docker-compose must exactly match what Kubernetes Services will be named.\
+- All services must be on a single Docker network named: sql-ai-network\
+- Kafka must auto-create the three topics on startup: logs-sql-raw, sql-anomalies, sql-anomalies-enriched\
+- Neo4j must start with NEO4J_AUTH=neo4j/password123 for local dev\
+- Milvus requires etcd and minio \'97 include both as dependencies\
+- Health checks for kafka, postgresql, redis, neo4j, milvus\
+\pard\pardeftab720\partightenfactor0
+\cf3 \strokec3 \
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f1\b\fs36 \cf0 \strokec2 Prompt 2 \'97 Flink Jobs\
+\pard\pardeftab720\qc\partightenfactor0
+
+\f3\b0\fs22 \cf4 \strokec4 \
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf5 \strokec5 [MASTER CONTEXT ABOVE]\
+\
+=== TASK: FLINK STREAM PROCESSING JOBS ===\
+\
+Build the complete PyFlink implementation under flink/\
+\
+FILE STRUCTURE TO PRODUCE:\
+flink/\
+\uc0\u9500 \u9472 \u9472  jobs/\
+\uc0\u9474    \u9492 \u9472 \u9472  sql_anomaly_pipeline.py        # Main Flink job entry point\
+\uc0\u9500 \u9472 \u9472  detectors/\
+\uc0\u9474    \u9500 \u9472 \u9472  base_detector.py               # Abstract base class\
+\uc0\u9474    \u9500 \u9472 \u9472  query_performance.py\
+\uc0\u9474    \u9500 \u9472 \u9472  wait_statistics.py\
+\uc0\u9474    \u9500 \u9472 \u9472  extended_events.py\
+\uc0\u9474    \u9500 \u9472 \u9472  blocking_chain.py\
+\uc0\u9474    \u9500 \u9472 \u9472  deadlock_detection.py\
+\uc0\u9474    \u9500 \u9472 \u9472  missing_index.py\
+\uc0\u9474    \u9492 \u9472 \u9472  performance_counters.py\
+\uc0\u9500 \u9472 \u9472  enrichment/\
+\uc0\u9474    \u9500 \u9472 \u9472  fingerprint.py                 # SHA-256 fingerprint generation\
+\uc0\u9474    \u9500 \u9472 \u9472  severity_scorer.py             # Rule-based severity scoring\
+\uc0\u9474    \u9492 \u9472 \u9472  embedding_operator.py         # MiniLM local embedding generation\
+\uc0\u9492 \u9472 \u9472  schemas/\
+    \uc0\u9492 \u9472 \u9472  anomaly_schema.py              # Shared Flink schema definitions\
+\
+REQUIREMENTS PER FILE:\
+\
+base_detector.py:\
+- Abstract class BaseDetector with abstract method detect(event: dict) -> Optional[dict]\
+- Common fields all detectors must populate: event_id (UUID4), event_type, query_hash, database_name, timestamp, raw_metrics (dict)\
+\
+Each detector file (7 total):\
+- Extends BaseDetector\
+- Consumes only events where event.dataset matches its pattern (see master context)\
+- Returns None if event does not meet anomaly threshold\
+- Include realistic detection thresholds as class-level constants (e.g. QueryPerformanceDetector: SLOW_QUERY_THRESHOLD_MS = 5000, HIGH_LOGICAL_READS = 100000)\
+- Add full docstring explaining what the detector catches\
+\
+fingerprint.py:\
+- generate_fingerprint(event_type: str, query_hash: str, database_name: str) -> str\
+- SHA-256 hex digest\
+- Unit-testable pure function\
+\
+severity_scorer.py:\
+- score_severity(detector_name: str, metrics: dict) -> Literal["critical","high","medium","low"]\
+- Threshold rules per detector type defined as a config dict\
+- Returns "medium" as safe default if no rule matches\
+\
+embedding_operator.py:\
+- PyFlink ProcessFunction subclass\
+- Loads all-MiniLM-L6-v2 model once on open() to avoid reloading per event\
+- Generates 384-dim embedding from SQL text field\
+- Returns embedding as List[float] attached to the event dict\
+\
+sql_anomaly_pipeline.py:\
+- Single StreamExecutionEnvironment\
+- Reads from Kafka topic: logs-sql-raw\
+- Routes events by event.dataset using side outputs to correct detector\
+- Each detector output passes through fingerprint \uc0\u8594  severity \u8594  embedding enrichment chain\
+- Publishes enriched anomaly JSON to Kafka topic: sql-anomalies\
+- Checkpoint interval: 60 seconds\
+- State backend: filesystem\
+- Parallelism: configurable via env var FLINK_PARALLELISM (default 1 for MVP)\
+\pard\pardeftab720\partightenfactor0
+\cf3 \strokec3 \
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f1\b\fs36 \cf0 \strokec2 Prompt 3 \'97 AI Agent\
+\pard\pardeftab720\qc\partightenfactor0
+
+\f3\b0\fs22 \cf4 \strokec4 \
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf5 \strokec5 [MASTER CONTEXT ABOVE]\
+\
+=== TASK: AI AGENT POOL ===\
+\
+Build the complete async Python AI Agent under agent/\
+\
+FILE STRUCTURE TO PRODUCE:\
+agent/\
+\uc0\u9500 \u9472 \u9472  repositories/\
+\uc0\u9474    \u9500 \u9472 \u9472  neo4j_repository.py       # Neo4j async queries\
+\uc0\u9474    \u9500 \u9472 \u9472  milvus_repository.py      # Milvus vector search and insert\
+\uc0\u9474    \u9492 \u9472 \u9472  postgres_repository.py    # SQLAlchemy async ORM operations\
+\uc0\u9500 \u9472 \u9472  services/\
+\uc0\u9474    \u9500 \u9472 \u9472  dedup_service.py          # Redis fingerprint check + cache\
+\uc0\u9474    \u9500 \u9472 \u9472  claude_service.py         # Claude API call + prompt construction\
+\uc0\u9474    \u9492 \u9472 \u9472  kafka_service.py          # Kafka consumer + producer\
+\uc0\u9500 \u9472 \u9472  models.py                     # SQLAlchemy ORM models (SQLEventRecord, RecommendationRecord)\
+\uc0\u9500 \u9472 \u9472  config.py                     # Settings via pydantic-settings, reads from .env\
+\uc0\u9500 \u9472 \u9472  main.py                       # Entrypoint, starts worker pool\
+\uc0\u9492 \u9472 \u9472  Dockerfile\
+\
+REQUIREMENTS PER FILE:\
+\
+dedup_service.py:\
+- async check_duplicate(fingerprint: str) -> Optional[dict]: checks Redis, returns cached enrichment or None\
+- async cache_enrichment(fingerprint: str, enrichment: dict, severity: str): stores with TTL from master context\
+- TTL map: critical=900, high=1800, medium=3600, low=14400\
+\
+neo4j_repository.py:\
+- async get_blocking_chain(query_hash: str) -> List[dict]\
+- async get_query_history(query_hash: str) -> dict\
+- async get_related_queries(query_hash: str) -> List[dict]\
+- async store_anomaly_node(event: dict, recommendation: dict)\
+- async store_relationship(from_hash: str, to_hash: str, rel_type: str)\
+- Use AsyncGraphDatabase driver\
+\
+milvus_repository.py:\
+- Collection name: sql_anomaly_embeddings\
+- Fields: id, event_id, query_hash, embedding (384-dim), severity, created_at\
+- Index: HNSW, metric_type: IP\
+- async search_similar(embedding: List[float], limit: int = 5) -> List[dict]\
+- async insert_anomaly(event_id: str, query_hash: str, embedding: List[float], severity: str)\
+- Auto-create collection and index if not exists on startup\
+\
+postgres_repository.py:\
+- Async SQLAlchemy with asyncpg\
+- async save_event(event: dict, context: dict) -> int\
+- async save_recommendation(recommendation: dict)\
+- async update_event_status(event_id: str, status: str)\
+- async get_recent_events(limit: int, event_type: str = None) -> List[dict]\
+- async get_event_with_recommendation(event_id: str) -> dict\
+\
+claude_service.py:\
+- Model: claude-sonnet-4-6\
+- async generate_recommendation(event: dict, blocking_chain: list, similar_solutions: list, query_history: dict, related_queries: list) -> dict\
+- Prompt must instruct Claude to return a JSON object with fields: severity, recommendation_type, description, sql_script (nullable), estimated_impact, confidence_score, root_cause\
+- Parse Claude response as JSON\
+- Retry up to 3 times on API error with exponential backoff\
+\
+kafka_service.py:\
+- Async Kafka consumer reading from: sql-anomalies\
+- Async Kafka producer publishing to: sql-anomalies-enriched\
+- Consumer group id: sql-ai-agent\
+- Deserialize messages as JSON\
+\
+main.py:\
+- Start 3 async worker coroutines (configurable via env var AGENT_WORKERS)\
+- Each worker: consume from Kafka \uc0\u8594  check dedup \u8594  if novel: parallel context fetch \u8594  Claude call \u8594  cache \u8594  async writes \u8594  publish\
+- Graceful shutdown on SIGTERM\
+- Structured logging (structlog)\
+- Prometheus metrics: events_processed_total (labels: event_type, status), claude_api_latency_seconds, cache_hit_total\
+\pard\pardeftab720\partightenfactor0
+\cf3 \strokec3 \
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f1\b\fs36 \cf0 \strokec2 Prompt 4 \'97 Dashboard\
+\pard\pardeftab720\qc\partightenfactor0
+
+\f3\b0\fs22 \cf4 \strokec4 \
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf5 \strokec5 [MASTER CONTEXT ABOVE]\
+\
+=== TASK: DASHBOARD (FastAPI backend + React frontend) ===\
+\
+Build the complete dashboard under dashboard/\
+\
+FILE STRUCTURE TO PRODUCE:\
+dashboard/\
+\uc0\u9500 \u9472 \u9472  backend/\
+\uc0\u9474    \u9500 \u9472 \u9472  routers/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  events.py          # REST endpoints for anomaly events\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  stats.py           # Statistics aggregation endpoints\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  ws.py              # WebSocket endpoint\
+\uc0\u9474    \u9500 \u9472 \u9472  services/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  kafka_consumer.py  # Background Kafka consumer for WebSocket push\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  query_service.py   # Queries PostgreSQL, Neo4j, Milvus\
+\uc0\u9474    \u9500 \u9472 \u9472  models.py              # Pydantic response models\
+\uc0\u9474    \u9500 \u9472 \u9472  config.py              # Settings from env vars\
+\uc0\u9474    \u9500 \u9472 \u9472  main.py                # FastAPI app entrypoint\
+\uc0\u9474    \u9492 \u9472 \u9472  Dockerfile\
+\uc0\u9492 \u9472 \u9472  frontend/\
+    \uc0\u9500 \u9472 \u9472  src/\
+    \uc0\u9474    \u9500 \u9472 \u9472  components/\
+    \uc0\u9474    \u9474    \u9500 \u9472 \u9472  AnomalyFeed.tsx        # Live anomaly table with filters\
+    \uc0\u9474    \u9474    \u9500 \u9472 \u9472  EventDetail.tsx        # Full event + AI recommendation view\
+    \uc0\u9474    \u9474    \u9500 \u9472 \u9472  StatsPanel.tsx         # Charts and KPI cards\
+    \uc0\u9474    \u9474    \u9500 \u9472 \u9472  CausalChainGraph.tsx   # D3.js Neo4j graph visualization\
+    \uc0\u9474    \u9474    \u9492 \u9472 \u9472  SimilarIncidents.tsx   # Milvus similar events panel\
+    \uc0\u9474    \u9500 \u9472 \u9472  hooks/\
+    \uc0\u9474    \u9474    \u9492 \u9472 \u9472  useWebSocket.ts        # WebSocket connection hook with reconnect\
+    \uc0\u9474    \u9500 \u9472 \u9472  api/\
+    \uc0\u9474    \u9474    \u9492 \u9472 \u9472  client.ts              # Axios API client, all endpoint functions\
+    \uc0\u9474    \u9500 \u9472 \u9472  types/\
+    \uc0\u9474    \u9474    \u9492 \u9472 \u9472  index.ts               # TypeScript interfaces for all data models\
+    \uc0\u9474    \u9500 \u9472 \u9472  App.tsx\
+    \uc0\u9474    \u9492 \u9472 \u9472  main.tsx\
+    \uc0\u9500 \u9472 \u9472  Dockerfile\
+    \uc0\u9492 \u9472 \u9472  nginx.conf                     # Serves React build, proxies /api to backend\
+\
+BACKEND REQUIREMENTS:\
+\
+events.py endpoints:\
+- GET  /api/events?limit=50&event_type=&severity=&search=    \uc0\u8594  list of recent events\
+- GET  /api/events/\{event_id\}                                \uc0\u8594  single event with recommendation + similar incidents + causal chain\
+- GET  /api/events/\{event_id\}/causal-chain                   \uc0\u8594  Neo4j graph data (nodes + edges)\
+\
+stats.py endpoints:\
+- GET  /api/stats/summary          \uc0\u8594  total counts by severity, cache hit rate, resolution rate\
+- GET  /api/stats/trend?hours=24   \uc0\u8594  anomaly count grouped by hour and event_type\
+- GET  /api/stats/top-queries?limit=10 \uc0\u8594  top offending query hashes by frequency\
+\
+ws.py:\
+- WebSocket at /ws/events\
+- Background task consumes sql-anomalies-enriched Kafka topic\
+- Broadcasts each new enriched anomaly to all connected WebSocket clients as JSON\
+- Handle client connect/disconnect gracefully\
+\
+FRONTEND REQUIREMENTS:\
+\
+AnomalyFeed.tsx:\
+- Table columns: Time, Event Type, Database, Query Hash (truncated), Severity (colored badge), Status\
+- Filter bar: event_type dropdown, severity dropdown, free-text search\
+- New events from WebSocket prepended to top of list with highlight animation\
+- Click row \uc0\u8594  navigate to EventDetail view\
+\
+EventDetail.tsx:\
+- Left panel: SQL text (monospace), performance metrics (execution_time_ms, wait_time_ms, cpu_time_ms, logical_reads)\
+- Right panel: AI recommendation card showing severity badge, root_cause, description, sql_script (code block), estimated_impact, confidence_score\
+- Below: SimilarIncidents component\
+- Below: CausalChainGraph component\
+\
+CausalChainGraph.tsx:\
+- D3.js force-directed graph\
+- Nodes: anomaly events (circle, colored by severity)\
+- Edges: relationship type as label\
+- Click node \uc0\u8594  show tooltip with event_type and timestamp\
+\
+StatsPanel.tsx:\
+- KPI cards: Total Anomalies (24h), Critical Count, Cache Hit Rate %, Avg Claude Latency\
+- Line chart (Recharts): anomaly count over time, one line per event_type\
+- Bar chart (Recharts): top 10 offending queries by frequency\
+\
+useWebSocket.ts:\
+- Auto-reconnect with exponential backoff (max 30s)\
+- Connection status indicator (connected/reconnecting/disconnected)\
+- Returns: \{ lastMessage, connectionStatus \}\
+\pard\pardeftab720\partightenfactor0
+\cf3 \strokec3 \
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f1\b\fs36 \cf0 \strokec2 Prompt 5 \'97 Kubernetes Manifests\
+\pard\pardeftab720\qc\partightenfactor0
+
+\f3\b0\fs22 \cf4 \strokec4 \
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf5 \strokec5 [MASTER CONTEXT ABOVE]\
+\
+=== TASK: KUBERNETES MANIFESTS ===\
+\
+Generate complete Kubernetes YAML manifests under k8s/\
+All resources go in namespace: sql-ai-platform\
+\
+FILE STRUCTURE TO PRODUCE:\
+k8s/\
+\uc0\u9500 \u9472 \u9472  namespace.yaml\
+\uc0\u9500 \u9472 \u9472  configmap.yaml                  # Non-secret config shared across pods\
+\uc0\u9500 \u9472 \u9472  secrets.yaml                    # Template only (values = base64 "changeme")\
+\uc0\u9500 \u9472 \u9472  kafka/\
+\uc0\u9474    \u9500 \u9472 \u9472  deployment.yaml\
+\uc0\u9474    \u9500 \u9472 \u9472  service.yaml\
+\uc0\u9474    \u9492 \u9472 \u9472  pvc.yaml\
+\uc0\u9500 \u9472 \u9472  flink/\
+\uc0\u9474    \u9500 \u9472 \u9472  jobmanager-deployment.yaml\
+\uc0\u9474    \u9500 \u9472 \u9472  taskmanager-deployment.yaml\
+\uc0\u9474    \u9492 \u9472 \u9472  service.yaml\
+\uc0\u9500 \u9472 \u9472  redis/\
+\uc0\u9474    \u9500 \u9472 \u9472  deployment.yaml\
+\uc0\u9474    \u9492 \u9472 \u9472  service.yaml\
+\uc0\u9500 \u9472 \u9472  agent/\
+\uc0\u9474    \u9500 \u9472 \u9472  deployment.yaml\
+\uc0\u9474    \u9492 \u9472 \u9472  service.yaml\
+\uc0\u9500 \u9472 \u9472  dashboard/\
+\uc0\u9474    \u9500 \u9472 \u9472  api-deployment.yaml\
+\uc0\u9474    \u9500 \u9472 \u9472  api-service.yaml\
+\uc0\u9474    \u9500 \u9472 \u9472  ui-deployment.yaml\
+\uc0\u9474    \u9492 \u9472 \u9472  ui-service.yaml\
+\uc0\u9500 \u9472 \u9472  storage/\
+\uc0\u9474    \u9500 \u9472 \u9472  neo4j-deployment.yaml\
+\uc0\u9474    \u9500 \u9472 \u9472  neo4j-service.yaml\
+\uc0\u9474    \u9500 \u9472 \u9472  neo4j-pvc.yaml\
+\uc0\u9474    \u9500 \u9472 \u9472  milvus-deployment.yaml\
+\uc0\u9474    \u9500 \u9472 \u9472  milvus-service.yaml\
+\uc0\u9474    \u9500 \u9472 \u9472  milvus-pvc.yaml\
+\uc0\u9474    \u9500 \u9472 \u9472  postgresql-deployment.yaml\
+\uc0\u9474    \u9500 \u9472 \u9472  postgresql-service.yaml\
+\uc0\u9474    \u9492 \u9472 \u9472  postgresql-pvc.yaml\
+\uc0\u9492 \u9472 \u9472  kustomization.yaml              # Lists all resources for kubectl apply -k\
+\
+SIZING (from HLD):\
+- kafka:           2 CPU, 4Gi memory, 20Gi PVC\
+- flink-jobmanager: 1 CPU, 2Gi memory\
+- flink-taskmanager: 4 CPU, 8Gi memory, 10Gi PVC (for checkpoints)\
+- redis:           1 CPU, 2Gi memory (no PVC)\
+- agent:           2 CPU, 4Gi memory, replicas: 1\
+- neo4j:           2 CPU, 4Gi memory, 10Gi PVC\
+- milvus:          2 CPU, 4Gi memory, 20Gi PVC\
+- postgresql:      2 CPU, 4Gi memory, 20Gi PVC\
+- dashboard-api:   1 CPU, 2Gi memory\
+- dashboard-ui:    500m CPU, 1Gi memory\
+\
+REQUIREMENTS:\
+- StorageClass: csi-rawfile-default on all PVCs\
+- All Deployments must have: resource requests AND limits, liveness probe, readiness probe\
+- Agent Deployment: env vars loaded from ConfigMap + Secret\
+- Flink TaskManager: FLINK_TASK_SLOTS=2 env var\
+- Kafka: single-node, KAFKA_ADVERTISED_LISTENERS must use the Kubernetes Service name: kafka-headless\
+- All Services: type ClusterIP except dashboard-ui which is type NodePort (port 30080)\
+- Dashboard API Service: port 8000\
+- Include PodDisruptionBudget for postgresql and neo4j (minAvailable: 1)\
+- kustomization.yaml must list every resource file so `kubectl apply -k k8s/` deploys everything\
+\
+\
+Prompt 6\
+\
+[MASTER CONTEXT ABOVE]\
+\
+=== TASK: VALIDATION & SUMMARY REPORT ===\
+\
+You have just built the SQL Telemetry AI Platform across 5 components.\
+Do NOT generate new code. Instead, perform a full validation audit of\
+everything you generated and produce a structured summary report.\
+\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+SECTION 1: FILE INVENTORY\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+\
+List every file you generated across all 5 prompts in this exact format:\
+\
+| File Path | Purpose | Status |\
+|-----------|---------|--------|\
+| flink/jobs/sql_anomaly_pipeline.py | Main Flink job entry point | \uc0\u9989  Generated |\
+| ... | ... | ... |\
+\
+Status values:\
+\uc0\u9989  Generated   \'97 file was produced with full content\
+\uc0\u9888 \u65039  Partial     \'97 file was produced but incomplete or has placeholders\
+\uc0\u10060  Missing     \'97 file was required by the HLD but not generated\
+\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+SECTION 2: DATA FLOW VALIDATION\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+\
+Trace the complete data flow end to end and confirm each\
+handoff point is correctly implemented in your code.\
+For each step, state: IMPLEMENTED / PARTIAL / MISSING and explain.\
+\
+Step 1:  Elastic Agent \uc0\u8594  Kafka topic logs-sql-raw\
+         \uc0\u8594  Which file handles Kafka consumption? What consumer group?\
+\
+Step 2:  Kafka logs-sql-raw \uc0\u8594  Flink routing by event.dataset\
+         \uc0\u8594  Which file does the routing? How are side outputs used?\
+\
+Step 3:  Flink detector \uc0\u8594  anomaly dict output\
+         \uc0\u8594  List all 7 detectors. Does each return the required fields:\
+           event_id, event_type, query_hash, database_name,\
+           timestamp, raw_metrics?\
+\
+Step 4:  Flink enrichment chain: fingerprint \uc0\u8594  severity \u8594  embedding\
+         \uc0\u8594  Confirm all 3 enrichment steps are applied in sequence.\
+         \uc0\u8594  Does embedding_operator.py load model once in open()?\
+\
+Step 5:  Flink \uc0\u8594  Kafka topic sql-anomalies\
+         \uc0\u8594  Confirm enriched anomaly JSON is published with all fields.\
+\
+Step 6:  Kafka sql-anomalies \uc0\u8594  Redis dedup check\
+         \uc0\u8594  Which file consumes this topic?\
+         \uc0\u8594  Is fingerprint checked BEFORE any context fetch or Claude call?\
+\
+Step 7:  Redis HIT path \uc0\u8594  stamp cached enrichment \u8594  publish enriched\
+         \uc0\u8594  Is the cached enrichment stamped onto the new event correctly?\
+         \uc0\u8594  Is the Claude API call skipped on HIT?\
+\
+Step 8:  Redis MISS path \uc0\u8594  parallel context fetch\
+         \uc0\u8594  Are Neo4j + Milvus + PostgreSQL fetched concurrently\
+           using asyncio.gather or TaskGroup?\
+         \uc0\u8594  List the 3 fetch functions called.\
+\
+Step 9:  Context \uc0\u8594  Claude API call\
+         \uc0\u8594  Which model is used? Must be: claude-sonnet-4-6\
+         \uc0\u8594  Does the prompt instruct Claude to return JSON?\
+         \uc0\u8594  Are all 7 required fields parsed from Claude response:\
+           severity, recommendation_type, description, sql_script,\
+           estimated_impact, confidence_score, root_cause?\
+\
+Step 10: Claude response \uc0\u8594  Redis cache + async writes\
+         \uc0\u8594  Is result cached in Redis with correct TTL per severity?\
+         \uc0\u8594  Are writes to Neo4j + Milvus + PostgreSQL non-blocking\
+           (fire-and-forget async tasks)?\
+\
+Step 11: AI Agent \uc0\u8594  Kafka topic sql-anomalies-enriched\
+         \uc0\u8594  Confirm enriched event is published after Claude call.\
+\
+Step 12: Kafka sql-anomalies-enriched \uc0\u8594  WebSocket push \u8594  Browser\
+         \uc0\u8594  Which file consumes this topic for WebSocket?\
+         \uc0\u8594  Are all connected clients notified on each new message?\
+\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+SECTION 3: INTERFACE CONTRACT VALIDATION\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+\
+Verify that components agree on shared data structures.\
+For each contract, state: CONSISTENT / MISMATCH / UNKNOWN\
+\
+Contract 1: Flink anomaly output schema\
+  \uc0\u8594  List the exact JSON fields published to sql-anomalies topic.\
+  \uc0\u8594  Confirm agent/kafka_service.py deserializes the same fields.\
+\
+Contract 2: Redis cache schema\
+  \uc0\u8594  What exact dict structure is stored in Redis by dedup_service.py?\
+  \uc0\u8594  Confirm agent/main.py correctly reads this structure on HIT.\
+\
+Contract 3: Claude response schema\
+  \uc0\u8594  What fields does claude_service.py parse from Claude's response?\
+  \uc0\u8594  Confirm postgres_repository.py save_recommendation() accepts\
+    all those fields.\
+\
+Contract 4: PostgreSQL \uc0\u8594  Dashboard API\
+  \uc0\u8594  What fields does postgres_repository.py get_recent_events() return?\
+  \uc0\u8594  Confirm dashboard/backend/routers/events.py returns same fields.\
+  \uc0\u8594  Confirm dashboard/frontend/src/types/index.ts defines matching\
+    TypeScript interface.\
+\
+Contract 5: WebSocket message schema\
+  \uc0\u8594  What exact JSON does ws.py broadcast to WebSocket clients?\
+  \uc0\u8594  Confirm AnomalyFeed.tsx useWebSocket hook parses same structure.\
+\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+SECTION 4: CONFIGURATION VALIDATION\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+\
+For each environment variable listed in .env.example, confirm:\
+- Which component uses it\
+- Which file reads it\
+- Whether it has a safe default or requires a real value\
+\
+Present as a table:\
+\
+| Variable | Component | File | Has Default | Required |\
+|----------|-----------|------|-------------|----------|\
+| KAFKA_BOOTSTRAP_SERVERS | All | config.py | No | Yes |\
+| ... | ... | ... | ... | ... |\
+\
+Then flag any variable that is:\
+\uc0\u9888 \u65039   Used in code but MISSING from .env.example\
+\uc0\u9888 \u65039   Present in .env.example but NEVER read in code\
+\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+SECTION 5: KUBERNETES \uc0\u8596  DOCKER COMPOSE CONSISTENCY\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+\
+Service names must match between docker-compose.yml and\
+Kubernetes Services so code works in both environments.\
+\
+Produce this table for every service:\
+\
+| Service | Docker Compose Name | K8s Service Name | Port | Match? |\
+|---------|--------------------|--------------------|------|--------|\
+| Kafka   | kafka              | kafka-headless     | 9092 | \uc0\u9989      |\
+| ...     | ...                | ...                | ...  | ...    |\
+\
+Flag any mismatch as \uc0\u10060  and explain what would break.\
+\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+SECTION 6: DEPENDENCY & IMPORT VALIDATION\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+\
+For each requirements.txt (agent and dashboard backend), verify:\
+\
+1. Every import used in the code has a corresponding package listed.\
+2. No package is listed that is never imported.\
+3. Package versions are pinned (no bare package names without ==).\
+\
+For package.json (dashboard frontend), verify:\
+1. recharts, d3, axios, react-router-dom are present.\
+2. TypeScript and type definitions (@types/react, @types/d3) are present.\
+\
+List any missing or unpinned packages as \uc0\u9888 \u65039 \
+\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+SECTION 7: ISSUES & RISK REGISTER\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+\
+List every issue, inconsistency, or risk you found during\
+this validation. Be honest \'97 do not hide problems.\
+\
+Use this format:\
+\
+ISSUE-001\
+  Severity:  Critical / High / Medium / Low\
+  Component: [component name]\
+  File:      [file path]\
+  Problem:   [what is wrong]\
+  Fix:       [exact change needed]\
+\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+SECTION 8: READINESS VERDICT\
+\uc0\u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+\
+Give an overall readiness score for each component:\
+\
+| Component        | Files Complete | Data Flow OK | Config OK | Score |\
+|------------------|---------------|--------------|-----------|-------|\
+| Flink Jobs       | x/8 files     | \uc0\u9989 /\u9888 \u65039 /\u10060     | \u9989 /\u9888 \u65039 /\u10060   | x/10  |\
+| AI Agent         | x/9 files     | \uc0\u9989 /\u9888 \u65039 /\u10060     | \u9989 /\u9888 \u65039 /\u10060   | x/10  |\
+| Dashboard API    | x/7 files     | \uc0\u9989 /\u9888 \u65039 /\u10060     | \u9989 /\u9888 \u65039 /\u10060   | x/10  |\
+| Dashboard UI     | x/8 files     | \uc0\u9989 /\u9888 \u65039 /\u10060     | \u9989 /\u9888 \u65039 /\u10060   | x/10  |\
+| Kubernetes       | x/20 files    | N/A          | \uc0\u9989 /\u9888 \u65039 /\u10060   | x/10  |\
+| Docker Compose   | 1/1 files     | \uc0\u9989 /\u9888 \u65039 /\u10060     | \u9989 /\u9888 \u65039 /\u10060   | x/10  |\
+\
+Then give a single final verdict:\
+\
+\uc0\u55357 \u57314  READY       \'97 all components score 8+, no Critical issues\
+\uc0\u55357 \u57313  NEARLY READY \'97 no Critical issues, some components score 6-7\
+\uc0\u55357 \u56628  NOT READY   \'97 one or more Critical issues found\
+\
+If NOT READY or NEARLY READY: list the minimum fixes required\
+before this codebase can be run for the first time.}
